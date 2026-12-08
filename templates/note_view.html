@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ note.filename }} — StudySync</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    /* Typing indicator for note chat */
+    .typing-dot {
+      display: inline-block; width: 7px; height: 7px;
+      border-radius: 50%; background: var(--accent2);
+      animation: dotBounce 1.1s infinite;
+    }
+    .typing-dot:nth-child(2){ animation-delay:0.18s; }
+    .typing-dot:nth-child(3){ animation-delay:0.36s; }
+    @keyframes dotBounce {
+      0%,80%,100%{ transform: scale(0.6); opacity:0.4; }
+      40%         { transform: scale(1.1); opacity:1;   }
+    }
+  </style>
+</head>
+<body>
+<div class="wrapper">
+
+  <nav>
+    <div class="brand">📚 StudySync</div>
+    <ul>
+      <li><a href="{{ url_for('dashboard') }}">Dashboard</a></li>
+      <li><a href="{{ url_for('upload') }}">Upload</a></li>
+      <li><a href="{{ url_for('notes_library') }}" class="active">Notes</a></li>
+      <li><a href="{{ url_for('tracker') }}">Tracker</a></li>
+      <li><a href="{{ url_for('chat') }}">AI Chat</a></li>
+      <li><a href="{{ url_for('classrooms') }}">Classrooms</a></li>
+    </ul>
+    <div class="nav-user">
+      <span class="nav-username">{{ session.username }}</span>
+      <a href="{{ url_for('logout') }}" class="nav-logout">⏻ Log out</a>
+    </div>
+  </nav>
+
+  <div class="notes-layout">
+
+    <aside class="notes-sidebar">
+      <div class="notes-sidebar-head">
+        <span>📁 {{ note.subject if note.subject else 'Uncategorised' }}</span>
+        <a href="{{ url_for('notes_library') }}" class="btn btn-ghost btn-sm">← All</a>
+      </div>
+      <ul class="folder-notes" style="padding-top:4px">
+        {% for sn in subject_notes %}
+        <li>
+          <a href="{{ url_for('note_view', note_id=sn.id) }}"
+             class="note-link {% if sn.id == note.id %}note-link-active{% endif %}">
+            <span class="note-icon">📄</span>
+            <span class="note-name">{{ sn.filename }}</span>
+          </a>
+        </li>
+        {% endfor %}
+      </ul>
+    </aside>
+
+    <main class="notes-main" style="padding-bottom:40px">
+
+      {# Breadcrumb #}
+      <p class="subtitle" style="margin-bottom:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+        <a href="{{ url_for('notes_library') }}" style="color:var(--muted)">Notes</a>
+        <span style="color:var(--muted)">/</span>
+        <span style="color:var(--muted)">{{ note.subject if note.subject else 'Uncategorised' }}</span>
+        <span style="color:var(--muted)">/</span>
+        <span style="color:var(--text-dim)">{{ note.filename }}</span>
+      </p>
+
+      <h1 style="margin-bottom:22px">{{ note.filename }}</h1>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+          <div class="flash {{ category }}">{{ message }}</div>
+        {% endfor %}
+      {% endwith %}
+
+      {# ── AI Summary ────────────────────────────────────────────────────── #}
+      {% if note.ai_summary %}
+      <div class="card nv-card">
+        <div class="nv-card-header" onclick="toggleSection('summaryBody','summaryChevron')">
+          <span>✨ AI Summary &amp; Flashcards</span>
+          <span class="nv-chevron" id="summaryChevron">▾</span>
+        </div>
+        <div id="summaryBody" class="nv-card-body">
+          <div class="nv-prose">{{ note.ai_summary }}</div>
+        </div>
+      </div>
+      {% endif %}
+
+      {# ── Extracted text ───────────────────────────────────────────────── #}
+      {% if note.extracted_text %}
+      <div class="card nv-card">
+        <div class="nv-card-header" onclick="toggleSection('textBody','textChevron')">
+          <span>📝 Extracted Text</span>
+          <span class="nv-chevron" id="textChevron">▾</span>
+        </div>
+        <div id="textBody" class="nv-card-body">
+          <pre class="nv-ocr">{{ note.extracted_text }}</pre>
+        </div>
+      </div>
+      {% endif %}
+
+      {% if not note.ai_summary and not note.extracted_text %}
+      <div class="card"><p class="empty">No content extracted from this file.</p></div>
+      {% endif %}
+
+      {# ── Per-note AI chat ─────────────────────────────────────────────── #}
+      <div class="card nv-card" style="margin-top:24px">
+        <div class="nv-card-header" style="cursor:default;padding-bottom:12px;border-bottom:1px solid var(--border)">
+          <span>💬 Ask about this note</span>
+          {% if chat_history %}
+          <form method="POST" style="display:inline">
+            <input type="hidden" name="action" value="clear">
+            <button type="submit" class="btn btn-ghost btn-sm" style="font-size:11px">Clear</button>
+          </form>
+          {% endif %}
+        </div>
+
+        <div class="chat-window nv-chat-window" id="noteChatWindow">
+          {% if not chat_history %}
+            <p class="empty" style="align-self:center;margin:auto;font-size:13px;text-align:center">
+              💬 Ask anything about <strong>{{ note.filename }}</strong>
+            </p>
+          {% endif %}
+          {% for m in chat_history %}
+            <div class="bubble {{ m.role }}">{{ m.content }}</div>
+          {% endfor %}
+        </div>
+
+        <form method="POST" id="noteChatForm" style="margin-top:10px">
+          <div class="chat-form">
+            <input type="text" name="message" id="noteInput"
+                   placeholder="Ask a question about this note…"
+                   autocomplete="off" required>
+            <button type="submit" class="btn btn-primary" id="noteSendBtn"
+                    style="padding:10px 22px">Send ↑</button>
+          </div>
+        </form>
+      </div>
+
+    </main>
+  </div>
+
+</div>
+<script>
+  var cw = document.getElementById('noteChatWindow');
+  if (cw) cw.scrollTop = cw.scrollHeight;
+
+  function toggleSection(bodyId, chevronId){
+    var body = document.getElementById(bodyId);
+    var chev = document.getElementById(chevronId);
+    if(!body) return;
+    var hidden = body.style.display === 'none';
+    body.style.display  = hidden ? '' : 'none';
+    if(chev) chev.textContent = hidden ? '▾' : '▸';
+  }
+
+  document.getElementById('noteChatForm').addEventListener('submit', function(){
+    var btn = document.getElementById('noteSendBtn');
+    btn.innerHTML = '<span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span>';
+    btn.disabled = true;
+    document.getElementById('noteInput').disabled = true;
+  });
+
+  /* Scroll-reveal */
+  var obs = new IntersectionObserver(function(entries){
+    entries.forEach(function(e){ if(e.isIntersecting){ e.target.style.opacity='1'; e.target.style.transform='translateY(0)'; } });
+  },{ threshold:0.08 });
+  document.querySelectorAll('.card').forEach(function(c){
+    c.style.opacity='0'; c.style.transform='translateY(18px)';
+    c.style.transition='opacity 0.45s ease, transform 0.45s ease';
+    obs.observe(c);
+  });
+</script>
+</body>
+</html>

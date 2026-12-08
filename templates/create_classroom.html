@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Create Classroom — StudySync</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="wrapper">
+  <nav>
+    <div class="brand">📚 StudySync</div>
+    <ul>
+      <li><a href="{{ url_for('teacher_dashboard') }}">Dashboard</a></li>
+      <li><a href="{{ url_for('create_classroom') }}" class="active">+ New Classroom</a></li>
+    </ul>
+    <div class="nav-user">
+      <span class="nav-username">{{ session.username }}</span>
+      <a href="{{ url_for('logout') }}" class="nav-logout">⏻ Log out</a>
+    </div>
+  </nav>
+  <main>
+    <h1>Create Classroom</h1>
+    <p class="subtitle">Set up a new classroom — a unique join code will be generated automatically.</p>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="flash {{ category }}">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    <div class="card" style="max-width:520px">
+      <h2>Classroom Details</h2>
+      <form method="POST">
+        <div class="form-group">
+          <label for="name">Classroom Name</label>
+          <input type="text" id="name" name="name"
+                 placeholder="e.g. Physics Grade 10 — Section A" required autofocus>
+        </div>
+        <div class="form-group">
+          <label for="subject">Subject <span style="color:var(--muted);font-weight:400">(optional)</span></label>
+          <input type="text" id="subject" name="subject" placeholder="e.g. Physics">
+        </div>
+        <div style="margin-top:6px;display:flex;gap:12px">
+          <button type="submit" class="btn btn-primary">Create &amp; Get Code →</button>
+          <a href="{{ url_for('teacher_dashboard') }}" class="btn btn-ghost">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </main>
+</div>
+</body>
+</html>

@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Upload — StudySync</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    /* Animated drag-drop upload zone */
+    .drop-zone {
+      border: 2px dashed rgba(108,99,255,0.4);
+      border-radius: var(--radius);
+      padding: 36px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.25s, background 0.25s, transform 0.2s;
+      background: rgba(108,99,255,0.04);
+      position: relative;
+    }
+    .drop-zone:hover, .drop-zone.drag-over {
+      border-color: var(--accent);
+      background: rgba(108,99,255,0.1);
+      transform: scale(1.01);
+    }
+    .drop-zone input[type="file"] {
+      position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+    }
+    .drop-icon {
+      font-size: 42px;
+      display: block;
+      margin-bottom: 10px;
+      animation: floatIcon 3s ease-in-out infinite;
+    }
+    @keyframes floatIcon {
+      0%, 100% { transform: translateY(0); }
+      50%       { transform: translateY(-8px); }
+    }
+    .drop-label { font-size: 15px; font-weight: 600; color: var(--text); }
+    .drop-sub   { font-size: 13px; color: var(--muted); margin-top: 4px; }
+    .drop-filename { font-size: 13px; color: var(--accent2); margin-top: 10px; font-weight: 600; min-height: 20px; }
+  </style>
+</head>
+<body>
+<div class="wrapper">
+  <nav>
+    <div class="brand">📚 StudySync</div>
+    <ul>
+      <li><a href="{{ url_for('dashboard') }}">Dashboard</a></li>
+      <li><a href="{{ url_for('upload') }}" class="active">Upload</a></li>
+      <li><a href="{{ url_for('notes_library') }}">Notes</a></li>
+      <li><a href="{{ url_for('tracker') }}">Tracker</a></li>
+      <li><a href="{{ url_for('chat') }}">AI Chat</a></li>
+      <li><a href="{{ url_for('classrooms') }}">Classrooms</a></li>
+    </ul>
+    <div class="nav-user">
+      <span class="nav-username">{{ session.username }}</span>
+      <a href="{{ url_for('logout') }}" class="nav-logout">⏻ Log out</a>
+    </div>
+  </nav>
+  <main>
+    <h1>Upload</h1>
+    <p class="subtitle">Drop a PDF or image — OCR + AI summary generated instantly.</p>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="flash {{ category }}">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    <div class="card">
+      <h2>Upload a File</h2>
+      <form method="POST" enctype="multipart/form-data" id="uploadForm">
+
+        <div class="drop-zone" id="dropZone">
+          <input type="file" id="file" name="file"
+                 accept=".pdf,.png,.jpg,.jpeg,.tiff,.bmp,.gif,.webp" required
+                 onchange="showFile(this)">
+          <span class="drop-icon">📄</span>
+          <div class="drop-label">Drop your file here, or click to browse</div>
+          <div class="drop-sub">PDF, PNG, JPG, TIFF, BMP, GIF, WebP</div>
+          <div class="drop-filename" id="dropFilename"></div>
+        </div>
+
+        <div class="form-group" style="margin-top:18px">
+          <label for="subject">Subject <span style="color:var(--muted);font-weight:400">(optional)</span></label>
+          <input type="text" id="subject" name="subject" placeholder="e.g. Mathematics">
+        </div>
+        <button type="submit" class="btn btn-primary" id="uploadBtn" style="margin-top:4px">
+          Upload &amp; Extract
+        </button>
+      </form>
+    </div>
+
+    {% if extracted_text is not none %}
+    <div class="card">
+      <h2>✏️ Extracted Text</h2>
+      {% if extracted_text %}
+      <pre style="white-space:pre-wrap;font-size:13px;line-height:1.6;
+                  background:rgba(0,0,0,0.25);border:1px solid var(--border);
+                  border-radius:var(--radius-sm);padding:16px;
+                  max-height:420px;overflow-y:auto;color:#c9d1d9;font-family:'Menlo','Consolas',monospace">{{ extracted_text }}</pre>
+      {% else %}
+      <p class="empty">No text could be extracted from this file.</p>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    {% if ai_summary is not none %}
+    <div class="card">
+      <h2>✨ AI Summary &amp; Flashcards</h2>
+      {% if ai_summary %}
+      <div style="white-space:pre-wrap;font-size:14px;line-height:1.8;color:var(--text-dim)">{{ ai_summary }}</div>
+      {% else %}
+      <p class="empty">AI summary could not be generated.</p>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <div class="card">
+      <h2>Uploaded Notes</h2>
+      {% if notes %}
+      <table>
+        <thead>
+          <tr>
+            <th>Filename</th><th>Subject</th><th>Preview</th><th>Uploaded</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for n in notes %}
+          <tr style="cursor:pointer" onclick="window.location='{{ url_for('note_view', note_id=n.id) }}'">
+            <td style="color:var(--text);font-weight:600">{{ n.filename }}</td>
+            <td>{{ n.subject or '—' }}</td>
+            <td style="color:var(--text-dim);font-size:13px">{{ n.preview ~ '…' if n.preview else '—' }}</td>
+            <td>{{ n.created_at[:10] }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="empty">No files uploaded yet.</p>
+      {% endif %}
+    </div>
+  </main>
+</div>
+<script>
+function showFile(input){
+  var name = input.files[0] ? input.files[0].name : '';
+  document.getElementById('dropFilename').textContent = name ? '📎 ' + name : '';
+}
+var dz = document.getElementById('dropZone');
+dz.addEventListener('dragover', function(e){ e.preventDefault(); dz.classList.add('drag-over'); });
+dz.addEventListener('dragleave',function(){ dz.classList.remove('drag-over'); });
+dz.addEventListener('drop',    function(e){
+  e.preventDefault(); dz.classList.remove('drag-over');
+  var f = e.dataTransfer.files[0];
+  if(f){ document.getElementById('file').files = e.dataTransfer.files; showFile(document.getElementById('file')); }
+});
+
+/* Loading state on submit */
+document.getElementById('uploadForm').addEventListener('submit', function(){
+  var btn = document.getElementById('uploadBtn');
+  btn.textContent = '⏳ Processing…';
+  btn.disabled = true;
+});
+
+/* Scroll-reveal */
+var obs = new IntersectionObserver(function(entries){
+  entries.forEach(function(e){
+    if(e.isIntersecting){ e.target.style.opacity='1'; e.target.style.transform='translateY(0)'; }
+  });
+},{ threshold:0.1 });
+document.querySelectorAll('.card').forEach(function(c){
+  c.style.opacity='0'; c.style.transform='translateY(20px)';
+  c.style.transition='opacity 0.5s ease, transform 0.5s ease';
+  obs.observe(c);
+});
+</script>
+</body>
+</html>

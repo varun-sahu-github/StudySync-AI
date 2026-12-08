@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ classroom.name }} — StudySync</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    /* ── members / pending rows ────────────────────────────────────────── */
+    .member-row {
+      display:flex;align-items:center;justify-content:space-between;gap:12px;
+      padding:11px 0;border-bottom:1px solid var(--border);
+    }
+    .member-row:last-child { border-bottom:none; }
+    .avatar {
+      width:34px;height:34px;border-radius:50%;flex-shrink:0;
+      background:linear-gradient(135deg,var(--accent),var(--accent2));
+      display:flex;align-items:center;justify-content:center;
+      font-size:14px;font-weight:700;color:#fff;
+    }
+    .pending-row {
+      display:flex;align-items:center;justify-content:space-between;gap:12px;
+      padding:11px 14px;border-radius:var(--radius-sm);
+      background:rgba(234,179,8,.07);border:1px solid rgba(234,179,8,.18);
+      margin-bottom:8px;
+    }
+
+    /* ── join-code chip ────────────────────────────────────────────────── */
+    .code-chip {
+      display:inline-flex;align-items:center;gap:8px;
+      background:rgba(108,99,255,.12);border:1px solid rgba(108,99,255,.25);
+      border-radius:8px;padding:6px 14px;
+      font-family:"Menlo","Consolas",monospace;
+      font-size:16px;font-weight:700;color:#c4b5fd;letter-spacing:1px;
+      cursor:pointer;transition:background .15s;user-select:all;
+    }
+    .code-chip:hover { background:rgba(108,99,255,.22); }
+
+    /* ── announcements ─────────────────────────────────────────────────── */
+    .ann-item {
+      padding:14px 0;border-bottom:1px solid var(--border);
+      animation:fadeSlideUp .4s ease both;
+    }
+    .ann-item:last-child { border-bottom:none; }
+    .ann-meta { font-size:11px;color:var(--muted);margin-top:5px; }
+
+    /* ── assignment rows ───────────────────────────────────────────────── */
+    .asgn-row {
+      padding:14px 0;border-bottom:1px solid var(--border);
+      animation:fadeSlideUp .4s ease both;
+    }
+    .asgn-row:last-child { border-bottom:none; }
+    .asgn-header {
+      display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
+      flex-wrap:wrap;
+    }
+    .asgn-title { font-size:15px;font-weight:700;color:var(--text); }
+    .asgn-meta  { font-size:12px;color:var(--muted);margin-top:3px; }
+    .status-badge {
+      display:inline-block;padding:2px 10px;border-radius:99px;
+      font-size:11px;font-weight:700;letter-spacing:.4px;
+    }
+    .status-pending    { background:rgba(234,179,8,.15);color:#fcd34d; }
+    .status-submitted  { background:rgba(34,197,94,.13);color:#86efac; }
+    .status-late       { background:rgba(239,68,68,.13);color:#fca5a5; }
+    .sub-panel {
+      margin-top:12px;padding:14px;
+      background:rgba(108,99,255,.05);border:1px solid rgba(108,99,255,.18);
+      border-radius:var(--radius-sm);
+    }
+
+    /* ── class-note rows ───────────────────────────────────────────────── */
+    .cn-row {
+      display:flex;align-items:center;gap:12px;
+      padding:12px 0;border-bottom:1px solid var(--border);
+      animation:fadeSlideUp .4s ease both;
+    }
+    .cn-row:last-child { border-bottom:none; }
+    .cn-icon { font-size:22px;flex-shrink:0; }
+    .cn-info { flex:1;min-width:0; }
+    .cn-title { font-size:14px;font-weight:700;color:var(--text);margin-bottom:2px; }
+    .cn-meta  { font-size:12px;color:var(--muted); }
+    .cn-actions { display:flex;gap:6px;flex-shrink:0;align-items:center; }
+
+    /* ── save-to-notes modal overlay ───────────────────────────────────── */
+    .modal-backdrop {
+      display:none;position:fixed;inset:0;z-index:1000;
+      background:rgba(0,0,0,.65);backdrop-filter:blur(6px);
+      align-items:center;justify-content:center;
+    }
+    .modal-backdrop.open { display:flex; }
+    .modal {
+      background:var(--surface-solid);border:1px solid var(--border);
+      border-radius:var(--radius-lg);padding:32px 28px;
+      width:100%;max-width:400px;box-shadow:0 24px 80px rgba(0,0,0,.6);
+      animation:authCardIn .35s cubic-bezier(.34,1.1,.64,1) both;
+    }
+    .modal h3 { font-size:16px;font-weight:700;color:var(--text);margin-bottom:14px; }
+
+    /* ── danger zone ───────────────────────────────────────────────────── */
+    .danger-zone {
+      border:1px solid rgba(255,77,109,.25);border-radius:var(--radius);
+      padding:18px 22px;margin-top:24px;background:rgba(255,77,109,.04);
+    }
+
+    /* ── three-column layout on wide screens ────────────────────────────── */
+    .classroom-layout {
+      display:grid;
+      grid-template-columns: 1fr 1fr;
+      gap:20px;
+      margin-top:20px;
+    }
+    .col-full { grid-column: 1 / -1; }
+  </style>
+</head>
+<body>
+<div class="wrapper">
+  <nav>
+    <div class="brand">📚 StudySync</div>
+    {% if role == 'teacher' %}
+    <ul>
+      <li><a href="{{ url_for('teacher_dashboard') }}">Dashboard</a></li>
+      <li><a href="{{ url_for('create_classroom') }}">+ New Classroom</a></li>
+    </ul>
+    {% else %}
+    <ul>
+      <li><a href="{{ url_for('dashboard') }}">Dashboard</a></li>
+      <li><a href="{{ url_for('upload') }}">Upload</a></li>
+      <li><a href="{{ url_for('notes_library') }}">Notes</a></li>
+      <li><a href="{{ url_for('tracker') }}">Tracker</a></li>
+      <li><a href="{{ url_for('chat') }}">AI Chat</a></li>
+      <li><a href="{{ url_for('classrooms') }}" class="active">Classrooms</a></li>
+    </ul>
+    {% endif %}
+    <div class="nav-user">
+      <span class="nav-username">{{ session.username }}</span>
+      <a href="{{ url_for('logout') }}" class="nav-logout">⏻ Log out</a>
+    </div>
+  </nav>
+
+  <main>
+    {# Breadcrumb #}
+    <p class="subtitle" style="margin-bottom:8px">
+      {% if role == 'teacher' %}
+        <a href="{{ url_for('teacher_dashboard') }}" style="color:var(--muted)">Dashboard</a>
+      {% else %}
+        <a href="{{ url_for('classrooms') }}" style="color:var(--muted)">Classrooms</a>
+      {% endif %}
+      <span style="color:var(--muted);margin:0 6px">/</span>
+      {{ classroom.name }}
+    </p>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="flash {{ category }}">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:4px">
+      <div>
+        <h1>{{ classroom.name }}</h1>
+        {% if classroom.subject %}
+        <p style="color:var(--text-dim);margin-top:4px;font-size:14px">{{ classroom.subject }}</p>
+        {% endif %}
+      </div>
+    </div>
+
+    {# ══════════════════════════════════════════════════════════════════════
+       ROW 1: Announcements (full width)
+    ═══════════════════════════════════════════════════════════════════════ #}
+    <div class="card col-full" style="margin-top:20px">
+      <h2>📢 Announcements</h2>
+
+      {# Teacher: post form #}
+      {% if role == 'teacher' %}
+      <form method="POST" style="display:flex;gap:10px;align-items:flex-end;margin-bottom:18px;flex-wrap:wrap">
+        <input type="hidden" name="action" value="post_announcement">
+        <div class="form-group" style="flex:1;min-width:200px;margin-bottom:0">
+          <label for="ann_msg">New announcement</label>
+          <textarea id="ann_msg" name="message" rows="2"
+                    placeholder="Write an announcement for your class…"
+                    style="min-height:60px;resize:vertical"></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary" style="margin-bottom:0">Post</button>
+      </form>
+      {% endif %}
+
+      {% if announcements %}
+        {% for a in announcements %}
+        <div class="ann-item" style="animation-delay:{{ loop.index0 * 0.05 }}s">
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
+            <div style="font-size:14px;color:var(--text);line-height:1.65;flex:1">{{ a.message }}</div>
+            {% if role == 'teacher' %}
+            <form method="POST" style="flex-shrink:0">
+              <input type="hidden" name="action"          value="delete_announcement">
+              <input type="hidden" name="announcement_id" value="{{ a.id }}">
+              <button type="submit" class="btn btn-ghost btn-sm"
+                      style="font-size:11px;padding:3px 8px"
+                      onclick="return confirm('Delete this announcement?')">✕</button>
+            </form>
+            {% endif %}
+          </div>
+          <div class="ann-meta">{{ a.created_at[:16].replace('T',' ') }}</div>
+        </div>
+        {% endfor %}
+      {% else %}
+        <p class="empty">No announcements yet.</p>
+      {% endif %}
+    </div>
+
+    {# ══════════════════════════════════════════════════════════════════════
+       ROW 2: Class Notes (full width)
+    ═══════════════════════════════════════════════════════════════════════ #}
+    <div class="card col-full" style="margin-top:0">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px">
+        <h2 style="margin-bottom:0">📚 Class Notes</h2>
+        {% if role == 'teacher' %}
+        <button type="button" class="btn btn-primary btn-sm"
+                onclick="document.getElementById('uploadNotePanel').style.display=
+                  document.getElementById('uploadNotePanel').style.display==='none'?'block':'none'">
+          + Upload Note
+        </button>
+        {% endif %}
+      </div>
+
+      {# Teacher: upload form (collapsed by default) #}
+      {% if role == 'teacher' %}
+      <div id="uploadNotePanel" style="display:none;margin-bottom:18px;
+           padding:16px;background:rgba(108,99,255,.06);border:1px solid rgba(108,99,255,.2);
+           border-radius:var(--radius-sm)">
+        <form method="POST" enctype="multipart/form-data">
+          <input type="hidden" name="action" value="upload_class_note">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+            <div class="form-group" style="margin-bottom:0">
+              <label for="cn_title">Title</label>
+              <input type="text" id="cn_title" name="title" placeholder="e.g. Chapter 3 Notes" required>
+            </div>
+            <div class="form-group" style="margin-bottom:0">
+              <label for="cn_file">File (PDF or image)</label>
+              <input type="file" id="cn_file" name="file"
+                     accept=".pdf,.png,.jpg,.jpeg,.tiff,.bmp,.gif,.webp" required>
+            </div>
+          </div>
+          <div style="margin-top:12px;display:flex;gap:8px">
+            <button type="submit" class="btn btn-primary btn-sm">Upload</button>
+            <button type="button" class="btn btn-ghost btn-sm"
+                    onclick="document.getElementById('uploadNotePanel').style.display='none'">
+              Cancel
+            </button>
+          </div>
+        </form>
+      </div>
+      {% endif %}
+
+      {% if class_notes %}
+        {% for cn in class_notes %}
+        <div class="cn-row" style="animation-delay:{{ loop.index0 * 0.05 }}s">
+          <div class="cn-icon">📄</div>
+          <div class="cn-info">
+            <div class="cn-title">{{ cn.title }}</div>
+            <div class="cn-meta">{{ cn.filename }} · {{ cn.uploaded_at[:10] }}</div>
+          </div>
+          <div class="cn-actions">
+            {# Download #}
+            <a href="{{ url_for('download_class_note', note_id=cn.id) }}"
+               class="btn btn-ghost btn-sm" title="Download">⬇ Download</a>
+
+            {# Student: save to my notes (opens modal) #}
+            {% if role == 'student' %}
+            <button type="button" class="btn btn-primary btn-sm"
+                    onclick="openSaveModal({{ cn.id }}, '{{ cn.title|replace("'","\\'")|e }}')">
+              💾 Save to Notes
+            </button>
+            {% endif %}
+
+            {# Teacher: delete #}
+            {% if role == 'teacher' %}
+            <form method="POST" style="display:inline">
+              <input type="hidden" name="action"       value="delete_class_note">
+              <input type="hidden" name="class_note_id" value="{{ cn.id }}">
+              <button type="submit" class="btn btn-danger btn-sm"
+                      onclick="return confirm('Delete this note?')">Delete</button>
+            </form>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      {% else %}
+        <p class="empty">
+          {% if role == 'teacher' %}No notes uploaded yet. Click "+ Upload Note" to add one.
+          {% else %}No class notes yet.{% endif %}
+        </p>
+      {% endif %}
+    </div>
+
+    {# ══════════════════════════════════════════════════════════════════════
+       ROW 3: Assignments (full width)
+    ═══════════════════════════════════════════════════════════════════════ #}
+    <div class="card col-full" style="margin-top:0">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px">
+        <h2 style="margin-bottom:0">📝 Assignments</h2>
+        {% if role == 'teacher' %}
+        <button type="button" class="btn btn-primary btn-sm"
+                onclick="togglePanel('createAsgn')">+ New Assignment</button>
+        {% endif %}
+      </div>
+
+      {# Teacher: create form #}
+      {% if role == 'teacher' %}
+      <div id="createAsgn" style="display:none;margin-bottom:18px;padding:16px;
+           background:rgba(108,99,255,.06);border:1px solid rgba(108,99,255,.2);
+           border-radius:var(--radius-sm)">
+        <form method="POST">
+          <input type="hidden" name="action" value="create_assignment">
+          <div style="display:grid;grid-template-columns:1fr 1fr 80px;gap:12px;flex-wrap:wrap">
+            <div class="form-group" style="margin-bottom:0">
+              <label for="a_title">Title *</label>
+              <input type="text" id="a_title" name="a_title" placeholder="e.g. Chapter 3 Essay" required>
+            </div>
+            <div class="form-group" style="margin-bottom:0">
+              <label for="a_due_date">Due date</label>
+              <input type="date" id="a_due_date" name="a_due_date">
+            </div>
+            <div class="form-group" style="margin-bottom:0">
+              <label for="a_max_marks">Max marks</label>
+              <input type="number" id="a_max_marks" name="a_max_marks" value="100" min="1">
+            </div>
+          </div>
+          <div class="form-group" style="margin-top:10px;margin-bottom:0">
+            <label for="a_desc">Description</label>
+            <textarea id="a_desc" name="a_description" rows="2"
+                      placeholder="Instructions for students…" style="resize:vertical"></textarea>
+          </div>
+          <div style="margin-top:12px;display:flex;gap:8px">
+            <button type="submit" class="btn btn-primary btn-sm">Create</button>
+            <button type="button" class="btn btn-ghost btn-sm"
+                    onclick="togglePanel('createAsgn')">Cancel</button>
+          </div>
+        </form>
+      </div>
+      {% endif %}
+
+      {% if assignments %}
+        {% if role == 'teacher' %}
+          {# ── Teacher view ───────────────────────────────────────────── #}
+          {% for a in assignments %}
+          <div class="asgn-row" style="animation-delay:{{ loop.index0 * 0.05 }}s">
+            <div class="asgn-header">
+              <div>
+                <div class="asgn-title">{{ a.title }}</div>
+                <div class="asgn-meta">
+                  Due: {{ a.due_date or '—' }} &nbsp;·&nbsp;
+                  Max marks: {{ a.max_marks }} &nbsp;·&nbsp;
+                  {{ a.sub_count }} submission{{ 's' if a.sub_count != 1 else '' }}
+                </div>
+                {% if a.description %}
+                <div style="font-size:13px;color:var(--text-dim);margin-top:5px">{{ a.description }}</div>
+                {% endif %}
+              </div>
+              <div style="display:flex;gap:8px;flex-shrink:0;align-items:center">
+                <a href="{{ url_for('assignment_review', assignment_id=a.id) }}"
+                   class="btn btn-primary btn-sm">Review / Grade</a>
+                <form method="POST" style="display:inline">
+                  <input type="hidden" name="action"        value="delete_assignment">
+                  <input type="hidden" name="assignment_id" value="{{ a.id }}">
+                  <button type="submit" class="btn btn-danger btn-sm"
+                          onclick="return confirm('Delete assignment and all submissions?')">Delete</button>
+                </form>
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+
+        {% else %}
+          {# ── Student view ───────────────────────────────────────────── #}
+          {% for item in assignments %}
+          {% set a   = item.assignment %}
+          {% set sub = item.submission %}
+          {% set st  = item.status %}
+          <div class="asgn-row" style="animation-delay:{{ loop.index0 * 0.05 }}s">
+            <div class="asgn-header">
+              <div style="flex:1;min-width:0">
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                  <div class="asgn-title">{{ a.title }}</div>
+                  <span class="status-badge status-{{ st|lower }}">{{ st }}</span>
+                </div>
+                <div class="asgn-meta">
+                  Due: {{ a.due_date or '—' }} &nbsp;·&nbsp; Max marks: {{ a.max_marks }}
+                </div>
+                {% if a.description %}
+                <div style="font-size:13px;color:var(--text-dim);margin-top:5px">{{ a.description }}</div>
+                {% endif %}
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm"
+                      onclick="togglePanel('sub_{{ a.id }}')">
+                {% if sub %}Edit{% else %}Submit{% endif %}
+              </button>
+            </div>
+
+            {# Submission panel #}
+            <div id="sub_{{ a.id }}" class="sub-panel"
+                 style="display:{% if not sub %}none{% else %}block{% endif %}">
+              <form method="POST" enctype="multipart/form-data">
+                <input type="hidden" name="action"        value="submit_assignment">
+                <input type="hidden" name="assignment_id" value="{{ a.id }}">
+                <div class="form-group" style="margin-bottom:10px">
+                  <label>Your answer</label>
+                  <textarea name="text_answer" rows="4"
+                            placeholder="Type your answer here…"
+                            style="resize:vertical">{{ sub.text_answer if sub else '' }}</textarea>
+                </div>
+                <div class="form-group" style="margin-bottom:10px">
+                  <label>Attach file <span style="color:var(--muted);font-weight:400">(optional)</span></label>
+                  <input type="file" name="sub_file"
+                         accept=".pdf,.png,.jpg,.jpeg,.tiff,.bmp,.gif,.webp">
+                  {% if sub and sub.filename %}
+                  <div style="font-size:12px;color:var(--muted);margin-top:4px">
+                    Current file: <a href="{{ url_for('download_submission', sub_id=sub.id) }}"
+                                     style="color:var(--accent)">{{ sub.filename }}</a>
+                  </div>
+                  {% endif %}
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">
+                  {% if sub %}Update Submission{% else %}Submit{% endif %}
+                </button>
+                <button type="button" class="btn btn-ghost btn-sm"
+                        onclick="togglePanel('sub_{{ a.id }}')">Cancel</button>
+              </form>
+
+              {# Marks + feedback — shown once teacher has saved them #}
+              {% if sub and sub.marks is not none %}
+              <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
+                <div style="font-size:13px;font-weight:700;color:var(--text)">
+                  Marks: <span style="color:#86efac">{{ sub.marks }} / {{ a.max_marks }}</span>
+                </div>
+                {% if sub.feedback %}
+                <div style="font-size:13px;color:var(--text-dim);margin-top:6px">
+                  Feedback: {{ sub.feedback }}
+                </div>
+                {% endif %}
+              </div>
+              {% endif %}
+            </div>
+          </div>
+          {% endfor %}
+        {% endif %}
+
+      {% else %}
+        <p class="empty">
+          {% if role == 'teacher' %}No assignments yet. Click "+ New Assignment" to create one.
+          {% else %}No assignments posted yet.{% endif %}
+        </p>
+      {% endif %}
+    </div>
+
+    {# ══════════════════════════════════════════════════════════════════════
+       ROW 4: Members  +  Right column (pending / info / danger)
+    ═══════════════════════════════════════════════════════════════════════ #}
+    <div class="classroom-layout">
+
+      {# Left: members #}
+      <div>
+        {# Join code (teacher only) #}
+        {% if role == 'teacher' %}
+        <div class="card" style="margin-bottom:18px">
+          <h2>🔑 Join Code</h2>
+          <span class="code-chip" id="codeChip" onclick="copyCode()">
+            {{ classroom.join_code }}
+            <span style="font-size:13px;opacity:.7">⧉</span>
+          </span>
+          <div style="font-size:12px;color:var(--muted);margin-top:6px" id="copyHint">
+            Click to copy and share with students
+          </div>
+        </div>
+        {% endif %}
+
+        <div class="card">
+          <h2>👥 Members
+            <span style="font-size:13px;font-weight:400;color:var(--muted)">({{ approved|length }})</span>
+          </h2>
+
+          {# Student view: show teacher first #}
+          {% if role == 'student' and teacher %}
+          <div style="display:flex;align-items:center;gap:10px;padding:10px 0;
+                      border-bottom:1px solid var(--border);margin-bottom:4px">
+            <div class="avatar">T</div>
+            <div>
+              <div style="font-size:14px;font-weight:600;color:var(--text)">{{ teacher.username }}</div>
+              <div style="font-size:12px;color:var(--muted)">Teacher</div>
+            </div>
+          </div>
+          {% endif %}
+
+          {% if approved %}
+            {% for m in approved %}
+            <div class="member-row">
+              <div style="display:flex;align-items:center;gap:10px;flex:1;min-width:0">
+                <div class="avatar">{{ m.username[0].upper() }}</div>
+                <div>
+                  <div style="font-size:14px;font-weight:600;color:var(--text)">{{ m.username }}</div>
+                  <div style="font-size:12px;color:var(--muted)">{{ m.email }}</div>
+                </div>
+              </div>
+              {% if role == 'teacher' %}
+              <form method="POST" style="display:inline;flex-shrink:0">
+                <input type="hidden" name="action"     value="remove">
+                <input type="hidden" name="student_id" value="{{ m.student_id }}">
+                <button type="submit" class="btn btn-danger btn-sm"
+                        onclick="return confirm('Remove {{ m.username }} from this classroom?')">
+                  Remove
+                </button>
+              </form>
+              {% endif %}
+            </div>
+            {% endfor %}
+          {% else %}
+            <p class="empty">No approved students yet.</p>
+          {% endif %}
+        </div>
+      </div>
+
+      {# Right: pending / info / danger #}
+      <div>
+        {# Pending requests (teacher only) #}
+        {% if role == 'teacher' %}
+        <div class="card" style="margin-bottom:18px">
+          <h2>
+            ⏳ Pending Requests
+            {% if pending %}
+            <span style="font-size:13px;font-weight:600;color:#fdba74;margin-left:6px">{{ pending|length }}</span>
+            {% endif %}
+          </h2>
+          {% if pending %}
+            {% for p in pending %}
+            <div class="pending-row">
+              <div style="flex:1;min-width:0">
+                <div style="font-size:14px;font-weight:600;color:var(--text)">{{ p.username }}</div>
+                <div style="font-size:12px;color:var(--muted)">{{ p.email }}</div>
+              </div>
+              <div style="display:flex;gap:6px;flex-shrink:0">
+                <form method="POST" style="display:inline">
+                  <input type="hidden" name="action"        value="accept">
+                  <input type="hidden" name="membership_id" value="{{ p.membership_id }}">
+                  <button type="submit" class="btn btn-primary btn-sm">✓ Accept</button>
+                </form>
+                <form method="POST" style="display:inline">
+                  <input type="hidden" name="action"        value="reject">
+                  <input type="hidden" name="membership_id" value="{{ p.membership_id }}">
+                  <button type="submit" class="btn btn-danger btn-sm">✗ Reject</button>
+                </form>
+              </div>
+            </div>
+            {% endfor %}
+          {% else %}
+            <p class="empty">No pending requests.</p>
+          {% endif %}
+        </div>
+        {% endif %}
+
+        {# Info card #}
+        <div class="card">
+          <h2>ℹ️ Info</h2>
+          <table>
+            <tbody>
+              <tr>
+                <td style="color:var(--muted);font-size:13px;width:90px">Created</td>
+                <td style="color:var(--text)">{{ classroom.created_at[:10] }}</td>
+              </tr>
+              <tr>
+                <td style="color:var(--muted);font-size:13px">Subject</td>
+                <td style="color:var(--text)">{{ classroom.subject or '—' }}</td>
+              </tr>
+              <tr>
+                <td style="color:var(--muted);font-size:13px">Members</td>
+                <td style="color:var(--text)">{{ approved|length }}</td>
+              </tr>
+              <tr>
+                <td style="color:var(--muted);font-size:13px">Notes</td>
+                <td style="color:var(--text)">{{ class_notes|length }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        {# Student: leave #}
+        {% if role == 'student' %}
+        <div class="danger-zone" style="margin-top:18px">
+          <div style="font-size:14px;font-weight:700;color:#fda4af;margin-bottom:8px">⚠️ Leave Classroom</div>
+          <p style="font-size:13px;color:var(--text-dim);margin-bottom:12px">
+            You'll need teacher approval to rejoin.
+          </p>
+          <form method="POST"
+                onsubmit="return confirm('Are you sure you want to leave {{ classroom.name }}?')">
+            <input type="hidden" name="action" value="leave">
+            <button type="submit" class="btn btn-danger btn-sm">Leave Classroom</button>
+          </form>
+        </div>
+        {% endif %}
+
+        {# Teacher: delete classroom #}
+        {% if role == 'teacher' %}
+        <div class="danger-zone" style="margin-top:18px">
+          <div style="font-size:14px;font-weight:700;color:#fda4af;margin-bottom:8px">⚠️ Delete Classroom</div>
+          <p style="font-size:13px;color:var(--text-dim);margin-bottom:12px">
+            Permanently removes the classroom, all notes, and all memberships.
+          </p>
+          <form method="POST"
+                onsubmit="return confirm('Delete {{ classroom.name }}? This cannot be undone.')">
+            <input type="hidden" name="action" value="delete_classroom">
+            <button type="submit" class="btn btn-danger btn-sm">Delete Classroom</button>
+          </form>
+        </div>
+        {% endif %}
+
+      </div>
+    </div>{# end .classroom-layout #}
+
+  </main>
+</div>
+
+{# ── Save-to-Notes modal ──────────────────────────────────────────────── #}
+<div class="modal-backdrop" id="saveModal" onclick="closeSaveModal(event)">
+  <div class="modal" onclick="event.stopPropagation()">
+    <h3 id="modalTitle">💾 Save to My Notes</h3>
+    <p style="font-size:13px;color:var(--text-dim);margin-bottom:16px">
+      OCR text will be extracted and an AI summary generated so you can use AI Chat on this note.
+    </p>
+    <form method="POST" id="saveForm" action="">
+      <div class="form-group">
+        <label for="save_subject">Subject folder <span style="color:var(--muted);font-weight:400">(optional)</span></label>
+        <input type="text" id="save_subject" name="subject"
+               placeholder="e.g. Physics — leave blank for Uncategorised">
+      </div>
+      <div style="display:flex;gap:10px;margin-top:6px">
+        <button type="submit" class="btn btn-primary">Save &amp; Process</button>
+        <button type="button" class="btn btn-ghost" onclick="closeSaveModal()">Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+/* ── Generic panel toggle ────────────────────────────────────────────────── */
+function togglePanel(id){
+  var el = document.getElementById(id);
+  if(el) el.style.display = el.style.display === 'none' ? 'block' : 'none';
+}
+
+/* ── Join code copy ─────────────────────────────────────────────────────── */
+function copyCode(){
+  var code = '{{ classroom.join_code }}';
+  navigator.clipboard.writeText(code).then(function(){
+    var h = document.getElementById('copyHint');
+    if(h){ h.textContent='✓ Copied to clipboard!'; h.style.color='var(--accent2)';
+      setTimeout(function(){ h.textContent='Click to copy and share with students'; h.style.color=''; },2500); }
+  });
+}
+
+/* ── Save-to-notes modal ────────────────────────────────────────────────── */
+function openSaveModal(noteId, title){
+  document.getElementById('modalTitle').textContent = '💾 Save to My Notes: ' + title;
+  document.getElementById('saveForm').action = '/class_notes/' + noteId + '/save';
+  document.getElementById('saveModal').classList.add('open');
+  document.getElementById('save_subject').focus();
+}
+function closeSaveModal(e){
+  if(!e || e.target === document.getElementById('saveModal'))
+    document.getElementById('saveModal').classList.remove('open');
+}
+document.addEventListener('keydown', function(e){ if(e.key==='Escape') closeSaveModal(); });
+
+/* ── Scroll-reveal ──────────────────────────────────────────────────────── */
+var obs = new IntersectionObserver(function(e){
+  e.forEach(function(x){ if(x.isIntersecting){ x.target.style.opacity='1'; x.target.style.transform='translateY(0)'; }});
+},{threshold:.06});
+document.querySelectorAll('.card,.member-row,.pending-row,.ann-item,.cn-row,.asgn-row').forEach(function(c){
+  c.style.opacity='0'; c.style.transform='translateY(14px)';
+  c.style.transition='opacity .4s ease,transform .4s ease';
+  obs.observe(c);
+});
+</script>
+</body>
+</html>

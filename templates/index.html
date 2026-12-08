@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard — StudySync</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="wrapper">
+  <nav>
+    <div class="brand">📚 StudySync</div>
+    <ul>
+      <li><a href="{{ url_for('dashboard') }}" class="active">Dashboard</a></li>
+      <li><a href="{{ url_for('upload') }}">Upload</a></li>
+      <li><a href="{{ url_for('notes_library') }}">Notes</a></li>
+      <li><a href="{{ url_for('tracker') }}">Tracker</a></li>
+      <li><a href="{{ url_for('chat') }}">AI Chat</a></li>
+      <li><a href="{{ url_for('classrooms') }}">Classrooms</a></li>
+    </ul>
+    <div class="nav-user">
+      <span class="nav-username">{{ session.username }}</span>
+      <a href="{{ url_for('logout') }}" class="nav-logout">⏻ Log out</a>
+    </div>
+  </nav>
+  <main>
+    <h1>Dashboard</h1>
+    <p class="subtitle">Your study overview at a glance.</p>
+
+    {# ── Stat tiles ──────────────────────────────────────────────────────── #}
+    <div class="stat-grid">
+      <div class="stat-tile">
+        <div class="value" data-count="{{ total_notes }}">0</div>
+        <div class="label">Total notes</div>
+      </div>
+      <div class="stat-tile">
+        <div class="value" data-count="{{ notes_by_subject | length }}">0</div>
+        <div class="label">Subjects covered</div>
+      </div>
+      <div class="stat-tile">
+        <div class="value" data-count="{{ upcoming_tasks | length }}">0</div>
+        <div class="label">Upcoming deadlines</div>
+      </div>
+    </div>
+
+    <div class="card-grid">
+
+      {# ── Notes by subject ──────────────────────────────────────────────── #}
+      <div class="card">
+        <h2>Notes by Subject</h2>
+        {% if notes_by_subject %}
+        {% set max_count = notes_by_subject[0].note_count %}
+        <table>
+          <thead>
+            <tr><th>Subject</th><th>Notes</th><th style="width:40%"></th></tr>
+          </thead>
+          <tbody>
+          {% for row in notes_by_subject %}
+            <tr>
+              <td style="color:var(--text)">{{ row.subject }}</td>
+              <td style="font-weight:700;color:var(--accent2)">{{ row.note_count }}</td>
+              <td>
+                <div class="subject-bar-wrap">
+                  <div class="subject-bar">
+                    <div class="subject-bar-fill"
+                         style="width:{{ (row.note_count / max_count * 100) | int }}%"></div>
+                  </div>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <p class="empty">No notes yet. <a href="{{ url_for('upload') }}">Upload one →</a></p>
+        {% endif %}
+      </div>
+
+      {# ── Upcoming tasks ────────────────────────────────────────────────── #}
+      <div class="card">
+        <h2>Upcoming Tasks</h2>
+        {% if upcoming_tasks %}
+        <table>
+          <thead>
+            <tr><th>Task</th><th>Type</th><th>Due</th><th>Days</th></tr>
+          </thead>
+          <tbody>
+          {% for t in upcoming_tasks %}
+            {% set y,  m,  d  = t.due_date.split('-') | map('int') | list %}
+            {% set ty, tm, td = today.split('-')      | map('int') | list %}
+            {% set days_left = (y*365 + m*30 + d) - (ty*365 + tm*30 + td) %}
+
+            {% if days_left == 0 %}
+              {% set days_label = 'Today' %}
+              {% set days_color = '#fdba74' %}
+            {% elif days_left == 1 %}
+              {% set days_label = 'Tomorrow' %}
+              {% set days_color = '#fde047' %}
+            {% elif days_left <= 3 %}
+              {% set days_label = days_left ~ 'd' %}
+              {% set days_color = '#fde047' %}
+            {% else %}
+              {% set days_label = days_left ~ 'd' %}
+              {% set days_color = '#86efac' %}
+            {% endif %}
+
+            <tr>
+              <td style="color:var(--text)">{{ t.title }}</td>
+              <td>
+                {% if t.type %}
+                <span class="type-badge type-{{ t.type }}">{{ t.type | capitalize }}</span>
+                {% else %}—{% endif %}
+              </td>
+              <td>{{ t.due_date }}</td>
+              <td style="font-weight:700;color:{{ days_color }}">{{ days_label }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <p class="empty">No upcoming tasks. <a href="{{ url_for('tracker') }}">Add one →</a></p>
+        {% endif %}
+      </div>
+
+    </div>
+  </main>
+</div>
+<script>
+/* ── Animated number counters ────────────────────────────────────────────────── */
+document.querySelectorAll('.value[data-count]').forEach(function(el){
+  var target = parseInt(el.dataset.count, 10);
+  if (isNaN(target) || target === 0) { el.textContent = '0'; return; }
+  var start = 0, dur = 900, startTime = null;
+  function step(ts){
+    if (!startTime) startTime = ts;
+    var pct = Math.min((ts - startTime) / dur, 1);
+    var ease = 1 - Math.pow(1 - pct, 3);
+    el.textContent = Math.round(ease * target);
+    if (pct < 1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+});
+
+/* ── Scroll-reveal for cards ─────────────────────────────────────────────────── */
+var observer = new IntersectionObserver(function(entries){
+  entries.forEach(function(e){
+    if(e.isIntersecting){ e.target.style.opacity='1'; e.target.style.transform='translateY(0)'; }
+  });
+}, { threshold: 0.1 });
+document.querySelectorAll('.card').forEach(function(c){
+  c.style.opacity='0'; c.style.transform='translateY(20px)';
+  c.style.transition='opacity 0.5s ease, transform 0.5s ease';
+  observer.observe(c);
+});
+</script>
+</body>
+</html>

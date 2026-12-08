@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Log In — StudySync</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    /* Canvas sits behind everything */
+    #particles { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+
+    /* Floating label animation */
+    .form-group { position: relative; }
+    .form-group input:not([type="file"]):focus + label,
+    .form-group input:not([type="file"]):not(:placeholder-shown) + label {
+      transform: translateY(-22px) scale(0.82);
+      color: var(--accent2);
+    }
+
+    /* Shimmer on the submit button */
+    .btn-submit-glow {
+      position: relative;
+      overflow: hidden;
+    }
+    .btn-submit-glow::before {
+      content: '';
+      position: absolute;
+      top: 0; left: -100%;
+      width: 60%; height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+      animation: shimmer 2.4s infinite;
+    }
+    @keyframes shimmer {
+      0%   { left: -100%; }
+      100% { left: 160%; }
+    }
+
+    /* Divider line */
+    .auth-divider {
+      display: flex; align-items: center; gap: 12px;
+      color: var(--muted); font-size: 12px; margin: 20px 0;
+    }
+    .auth-divider::before, .auth-divider::after {
+      content: ''; flex: 1; height: 1px; background: var(--border);
+    }
+  </style>
+</head>
+<body class="auth-body">
+<canvas id="particles"></canvas>
+
+<div class="auth-wrap" style="z-index:1;position:relative">
+  <div class="auth-card">
+
+    <div class="auth-brand">📚 StudySync</div>
+    <h1 class="auth-title">Welcome back</h1>
+    <p class="auth-sub">Sign in to continue your study journey.</p>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="flash {{ category }}">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    <form method="POST" novalidate>
+      <div class="form-group">
+        <label for="identifier" style="font-size:13px;font-weight:600;color:var(--text-dim);margin-bottom:6px;display:block">
+          Username or Email
+        </label>
+        <input type="text" id="identifier" name="identifier"
+               placeholder="johndoe or you@example.com"
+               autocomplete="username" required autofocus>
+      </div>
+      <div class="form-group">
+        <label for="password" style="font-size:13px;font-weight:600;color:var(--text-dim);margin-bottom:6px;display:block">
+          Password
+        </label>
+        <input type="password" id="password" name="password"
+               placeholder="Your password"
+               autocomplete="current-password" required>
+      </div>
+      <div style="margin-top:20px">
+        <button type="submit" class="btn btn-primary btn-full btn-submit-glow"
+                style="padding:12px;font-size:15px;letter-spacing:0.3px;border-radius:10px">
+          Log In →
+        </button>
+      </div>
+    </form>
+
+    <div class="auth-divider">or</div>
+
+    <p class="auth-switch">
+      Don't have an account? <a href="{{ url_for('register') }}" style="font-weight:700">Create one →</a>
+    </p>
+  </div>
+</div>
+
+<script>
+/* ── Particle canvas ────────────────────────────────────────────────────────── */
+(function(){
+  var canvas = document.getElementById('particles');
+  var ctx    = canvas.getContext('2d');
+  var W, H, pts = [];
+
+  function resize(){
+    W = canvas.width  = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+  }
+
+  function rand(a,b){ return a + Math.random()*(b-a); }
+
+  function init(){
+    pts = [];
+    var n = Math.min(90, Math.floor(W * H / 14000));
+    for(var i=0;i<n;i++){
+      pts.push({
+        x: rand(0,W), y: rand(0,H),
+        vx: rand(-0.22,0.22), vy: rand(-0.22,0.22),
+        r: rand(1.2,2.8),
+        a: rand(0.15,0.55)
+      });
+    }
+  }
+
+  function draw(){
+    ctx.clearRect(0,0,W,H);
+    // Draw connections
+    for(var i=0;i<pts.length;i++){
+      for(var j=i+1;j<pts.length;j++){
+        var dx=pts[i].x-pts[j].x, dy=pts[i].y-pts[j].y;
+        var d=Math.sqrt(dx*dx+dy*dy);
+        if(d<160){
+          ctx.beginPath();
+          ctx.moveTo(pts[i].x,pts[i].y);
+          ctx.lineTo(pts[j].x,pts[j].y);
+          ctx.strokeStyle='rgba(108,99,255,'+(0.12*(1-d/160))+')';
+          ctx.lineWidth=0.8;
+          ctx.stroke();
+        }
+      }
+    }
+    // Draw dots
+    for(var i=0;i<pts.length;i++){
+      var p=pts[i];
+      ctx.beginPath();
+      ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+      ctx.fillStyle='rgba(108,99,255,'+p.a+')';
+      ctx.fill();
+      // Move
+      p.x+=p.vx; p.y+=p.vy;
+      if(p.x<0||p.x>W) p.vx*=-1;
+      if(p.y<0||p.y>H) p.vy*=-1;
+    }
+    requestAnimationFrame(draw);
+  }
+
+  window.addEventListener('resize', function(){ resize(); init(); });
+  resize(); init(); draw();
+})();
+</script>
+</body>
+</html>

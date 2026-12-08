@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Notes — StudySync</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="wrapper">
+
+  <nav>
+    <div class="brand">📚 StudySync</div>
+    <ul>
+      <li><a href="{{ url_for('dashboard') }}">Dashboard</a></li>
+      <li><a href="{{ url_for('upload') }}">Upload</a></li>
+      <li><a href="{{ url_for('notes_library') }}" class="active">Notes</a></li>
+      <li><a href="{{ url_for('tracker') }}">Tracker</a></li>
+      <li><a href="{{ url_for('chat') }}">AI Chat</a></li>
+      <li><a href="{{ url_for('classrooms') }}">Classrooms</a></li>
+    </ul>
+    <div class="nav-user">
+      <span class="nav-username">{{ session.username }}</span>
+      <a href="{{ url_for('logout') }}" class="nav-logout">⏻ Log out</a>
+    </div>
+  </nav>
+
+  <div class="notes-layout">
+
+    <aside class="notes-sidebar">
+      <div class="notes-sidebar-head">
+        <span>📂 Subjects</span>
+        <a href="{{ url_for('upload') }}" class="btn btn-primary btn-sm">+ Upload</a>
+      </div>
+
+      {% if subjects %}
+        {% for subject_label, notes in subjects.items() %}
+        <details class="folder" open>
+          <summary class="folder-name">
+            <span class="folder-icon">📁</span>
+            {{ subject_label }}
+            <span class="folder-count">{{ notes | length }}</span>
+          </summary>
+          <ul class="folder-notes">
+            {% for n in notes %}
+            <li>
+              <a href="{{ url_for('note_view', note_id=n.id) }}" class="note-link">
+                <span class="note-icon">📄</span>
+                <span class="note-name">{{ n.filename }}</span>
+              </a>
+            </li>
+            {% endfor %}
+          </ul>
+        </details>
+        {% endfor %}
+      {% else %}
+        <p class="empty" style="padding:16px 14px;font-size:13px">
+          No notes yet.<br>
+          <a href="{{ url_for('upload') }}">Upload your first file →</a>
+        </p>
+      {% endif %}
+    </aside>
+
+    <main class="notes-main">
+      <h1>Notes Library</h1>
+      <p class="subtitle">Your uploaded study materials, organised by subject.</p>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+          <div class="flash {{ category }}">{{ message }}</div>
+        {% endfor %}
+      {% endwith %}
+
+      {% if subjects %}
+        {% for subject_label, notes in subjects.items() %}
+        <div class="card" style="margin-bottom:22px">
+          <h2 style="display:flex;align-items:center;gap:8px;margin-bottom:14px">
+            <span>📁</span> {{ subject_label }}
+            <span style="font-size:12px;font-weight:400;color:var(--muted);margin-left:4px">
+              {{ notes | length }} note{{ 's' if notes | length != 1 else '' }}
+            </span>
+          </h2>
+          <div class="notes-grid">
+            {% for n in notes %}
+            <a href="{{ url_for('note_view', note_id=n.id) }}" class="note-card">
+              <div class="note-card-icon">📄</div>
+              <div class="note-card-body">
+                <div class="note-card-name">{{ n.filename }}</div>
+                <div class="note-card-date">{{ n.created_at[:10] }}</div>
+                {% if n.summary_preview %}
+                <div class="note-card-preview">{{ n.summary_preview }}…</div>
+                {% endif %}
+              </div>
+            </a>
+            {% endfor %}
+          </div>
+        </div>
+        {% endfor %}
+      {% else %}
+        <div class="card">
+          <p class="empty">
+            No notes uploaded yet.
+            <a href="{{ url_for('upload') }}">Upload your first note →</a>
+          </p>
+        </div>
+      {% endif %}
+    </main>
+  </div>
+
+</div>
+<script>
+var obs = new IntersectionObserver(function(entries){
+  entries.forEach(function(e){ if(e.isIntersecting){ e.target.style.opacity='1'; e.target.style.transform='translateY(0)'; } });
+},{ threshold:0.08 });
+document.querySelectorAll('.card,.note-card').forEach(function(c){
+  c.style.opacity='0'; c.style.transform='translateY(18px)';
+  c.style.transition='opacity 0.45s ease, transform 0.45s ease';
+  obs.observe(c);
+});
+</script>
+</body>
+</html>

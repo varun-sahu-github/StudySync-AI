@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tracker — StudySync</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    tr.due-overdue td { background: rgba(255,77,109,0.07) !important; }
+    tr.due-today    td { background: rgba(251,146,60,0.07) !important; }
+    tr.due-soon     td { background: rgba(234,179,8,0.06)  !important; }
+
+    /* Row hover lift effect */
+    tbody tr {
+      transition: background 0.15s, transform 0.15s;
+    }
+    tbody tr:hover {
+      transform: translateX(3px);
+    }
+  </style>
+</head>
+<body>
+<div class="wrapper">
+  <nav>
+    <div class="brand">📚 StudySync</div>
+    <ul>
+      <li><a href="{{ url_for('dashboard') }}">Dashboard</a></li>
+      <li><a href="{{ url_for('upload') }}">Upload</a></li>
+      <li><a href="{{ url_for('notes_library') }}">Notes</a></li>
+      <li><a href="{{ url_for('tracker') }}" class="active">Tracker</a></li>
+      <li><a href="{{ url_for('chat') }}">AI Chat</a></li>
+      <li><a href="{{ url_for('classrooms') }}">Classrooms</a></li>
+    </ul>
+    <div class="nav-user">
+      <span class="nav-username">{{ session.username }}</span>
+      <a href="{{ url_for('logout') }}" class="nav-logout">⏻ Log out</a>
+    </div>
+  </nav>
+  <main>
+    <h1>Task Tracker</h1>
+    <p class="subtitle">Manage your study tasks and deadlines.</p>
+
+    <div class="card">
+      <h2>➕ New Task</h2>
+      <form method="POST">
+        <input type="hidden" name="action" value="add">
+        <div class="form-group">
+          <label for="title">Task title</label>
+          <input type="text" id="title" name="title"
+                 placeholder="e.g. Read Chapter 4" required>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+          <div class="form-group">
+            <label for="subject">Subject <span style="color:var(--muted);font-weight:400">(optional)</span></label>
+            <input type="text" id="subject" name="subject" placeholder="e.g. Mathematics">
+          </div>
+          <div class="form-group">
+            <label for="type">Type</label>
+            <select id="type" name="type">
+              <option value="">— select —</option>
+              <option value="exam">Exam</option>
+              <option value="assignment">Assignment</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="due_date">Due date <span style="color:var(--muted);font-weight:400">(optional)</span></label>
+          <input type="date" id="due_date" name="due_date">
+        </div>
+        <button type="submit" class="btn btn-primary">Add Task</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>📋 Tasks</h2>
+      {% if tasks %}
+      <table>
+        <thead>
+          <tr>
+            <th>Title</th><th>Subject</th><th>Type</th>
+            <th>Due Date</th><th>Deadline</th><th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for t in tasks %}
+          {% if t.due_date %}
+            {% set y, m, d = t.due_date.split('-') | map('int') | list %}
+            {% set ty, tm, td = today.split('-') | map('int') | list %}
+            {% set days_left = (y * 365 + m * 30 + d) - (ty * 365 + tm * 30 + td) %}
+          {% else %}
+            {% set days_left = none %}
+          {% endif %}
+
+          {% if days_left is none %}
+            {% set row_class = '' %}{% set tag_class = '' %}{% set tag_label = '' %}
+          {% elif days_left < 0 %}
+            {% set row_class = 'due-overdue' %}{% set tag_class = 'tag-overdue' %}{% set tag_label = 'Overdue' %}
+          {% elif days_left == 0 %}
+            {% set row_class = 'due-today' %}{% set tag_class = 'tag-today' %}{% set tag_label = 'Today' %}
+          {% elif days_left <= 3 %}
+            {% set row_class = 'due-soon' %}{% set tag_class = 'tag-soon' %}{% set tag_label = days_left ~ 'd left' %}
+          {% else %}
+            {% set row_class = '' %}{% set tag_class = 'tag-ok' %}{% set tag_label = days_left ~ 'd left' %}
+          {% endif %}
+
+          <tr class="{{ row_class }}">
+            <td style="color:var(--text);font-weight:600">{{ t.title }}</td>
+            <td>{{ t.subject or '—' }}</td>
+            <td>
+              {% if t.type %}<span class="type-badge type-{{ t.type }}">{{ t.type | capitalize }}</span>
+              {% else %}—{% endif %}
+            </td>
+            <td>{{ t.due_date or '—' }}</td>
+            <td>
+              {% if tag_label %}<span class="urgency-tag {{ tag_class }}">{{ tag_label }}</span>
+              {% else %}—{% endif %}
+            </td>
+            <td style="white-space:nowrap">
+              <form method="POST" style="display:inline">
+                <input type="hidden" name="action" value="delete">
+                <input type="hidden" name="task_id" value="{{ t.id }}">
+                <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="empty">No tasks yet. Add one above.</p>
+      {% endif %}
+    </div>
+  </main>
+</div>
+<script>
+var obs = new IntersectionObserver(function(entries){
+  entries.forEach(function(e){ if(e.isIntersecting){ e.target.style.opacity='1'; e.target.style.transform='translateY(0)'; } });
+},{ threshold:0.1 });
+document.querySelectorAll('.card').forEach(function(c){
+  c.style.opacity='0'; c.style.transform='translateY(20px)';
+  c.style.transition='opacity 0.5s ease, transform 0.5s ease';
+  obs.observe(c);
+});
+</script>
+</body>
+</html>
